@@ -38,6 +38,8 @@ struct GitStatusPayload<'a> {
     /// `None` for unborn / empty repos (no HEAD commit to read the author
     #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<&'a str>,
+    /// `false` when the repo has no remote configured (local only).
+    has_remote: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,7 +174,7 @@ pub fn emit_pilot(app: &AppHandle, project_path: &str) -> anyhow::Result<()> {
     .map_err(|e| anyhow::anyhow!("emit pilot:changed: {e}"))
 }
 
-/// Emit `git:status { id, dirty, ahead, behind, branch, author? }`.
+/// Emit `git:status { id, dirty, ahead, behind, branch, author?, hasRemote }`.
 pub fn emit_git_status(app: &AppHandle, id: &str, status: &GitStatus) -> anyhow::Result<()> {
     app.emit(
         "git:status",
@@ -183,6 +185,7 @@ pub fn emit_git_status(app: &AppHandle, id: &str, status: &GitStatus) -> anyhow:
             behind: status.behind,
             branch: &status.branch,
             author: status.author.as_deref(),
+            has_remote: status.has_remote,
         },
     )
     .map_err(|e| anyhow::anyhow!("emit git:status: {e}"))

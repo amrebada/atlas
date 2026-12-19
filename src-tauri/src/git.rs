@@ -18,6 +18,9 @@ pub struct GitStatus {
     pub behind: u32,
     /// Author name of the HEAD commit (e.g. `"Ada Lovelace"`). `None` when
     pub author: Option<String>,
+    /// At least one remote is configured (`git remote` is non-empty).
+    /// `false` means the repo is local only: push / sync have nowhere to go.
+    pub has_remote: bool,
 }
 
 /// Cheap file-system probe - does `path` contain a `.git/` entry?
@@ -37,6 +40,7 @@ pub fn read_status(project_path: &Path) -> anyhow::Result<Option<GitStatus>> {
     let dirty = count_dirty(&repo)?;
     let (ahead, behind) = ahead_behind(&repo).unwrap_or((0, 0));
     let author = head_author(&repo);
+    let has_remote = has_remote(&repo)?;
 
     Ok(Some(GitStatus {
         branch,
@@ -44,7 +48,14 @@ pub fn read_status(project_path: &Path) -> anyhow::Result<Option<GitStatus>> {
         ahead,
         behind,
         author,
+        has_remote,
     }))
+}
+
+/// Does the repo have at least one remote configured? Reads `.git/config`
+/// only - no network. A repo with no remotes is "local only".
+pub fn has_remote(repo: &Repository) -> anyhow::Result<bool> {
+    Ok(!repo.remotes()?.is_empty())
 }
 
 /// Author name of the commit currently pointed to by `HEAD`.
@@ -502,6 +513,24 @@ mod tests {
 
         let s = read_status(&tmp.0)?.expect("repo present");
         assert_eq!((s.ahead, s.behind), (0, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn has_remote_tracks_configured_remotes() -> anyhow::Result<()> {
+        let tmp = TmpDir::new("has-remote")?;
+        let repo = Repository::init(&tmp.0)?;
+
+        let s = read_status(&tmp.0)?.expect("repo present");
+        assert!(!s.has_remote, "fresh repo has no remotes");
+
+        // Any remote name counts, not just `origin`.
+        repo.remote("upstream", "https://example.com/acme/widget.git")?;
+        let s = read_status(&tmp.0)?.expect("repo present");
+        assert!(s.has_remote, "remote added → no longer local only");
+
+        repo.remote_delete("upstream")?;
+        assert!(!has_remote(&repo)?, "removing the only remote → local only");
         Ok(())
     }
 

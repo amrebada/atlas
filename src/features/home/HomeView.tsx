@@ -13,6 +13,7 @@ import {
 import { useUiStore } from "../../state/store";
 import { useTerminalStore, makePane } from "../terminal/layout";
 import { useGitSync } from "../git-sync/useGitSync";
+import { LOCAL_ONLY_HINT, isLocalOnly } from "../git-sync/LocalOnlyBadge";
 import type { Project } from "../../types";
 
 // Atlas - Home page. Cross-project activity analytics (commits, estimated
@@ -750,7 +751,11 @@ function ProjectRow({
         <IconButton icon="term" title="Open terminal" onClick={openTerminal} disabled={!project} />
         <IconButton
           icon="sync"
-          title="Sync: stash → pull --rebase → push → stash pop"
+          title={
+            isLocalOnly(project)
+              ? LOCAL_ONLY_HINT
+              : "Sync: stash → pull --rebase → push → stash pop"
+          }
           onClick={onSync}
           disabled={syncing}
         />

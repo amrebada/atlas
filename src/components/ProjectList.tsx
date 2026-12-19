@@ -6,6 +6,7 @@ import { useUiStore } from "../state/store";
 import { archiveProject, renameProject } from "../ipc";
 import type { Project } from "../types";
 import type { SortKey } from "../state/store";
+import { LocalOnlyBadge, isLocalOnly } from "../features/git-sync/LocalOnlyBadge";
 
 interface ProjectListProps {
   projects: Project[];
@@ -49,10 +50,11 @@ export function ProjectList({
   // a compact `+16G` delta without crowding neighbouring columns.
   // BRANCH is `minmax(110px, 1fr)` so the dirty/ahead/behind badges
   // (which don't shrink) never overflow into the next column when the
-  // NAME column expands to fit a long project name.
+  // NAME column expands to fit a long project name. REMOTE (56px) flags
+  // local-only repos with a badge; repos with a remote get a dim check.
   const gridTemplate = showAuthor
-    ? `24px ${nameTrack} minmax(110px, 1fr) 120px 80px 110px 70px 80px`
-    : `24px ${nameTrack} minmax(110px, 1fr) 80px 110px 70px 80px`;
+    ? `24px ${nameTrack} minmax(110px, 1fr) 56px 120px 80px 110px 70px 80px`
+    : `24px ${nameTrack} minmax(110px, 1fr) 56px 80px 110px 70px 80px`;
 
   // Sum of column floors + gap-3 (12px) gaps + px-4 (32px) padding. Used
   // as min-width on header + rows so the scroller advertises horizontal
@@ -60,8 +62,8 @@ export function ProjectList({
   // Using a numeric sum (rather than `max-content`) prevents long path
   // strings inside the NAME cell from blowing the row out to absurd
   // widths — only the actual track minimums count.
-  const fixedTracks = 24 + 110 + 80 + 110 + 70 + 80 + (showAuthor ? 120 : 0);
-  const trackCount = showAuthor ? 8 : 7;
+  const fixedTracks = 24 + 110 + 56 + 80 + 110 + 70 + 80 + (showAuthor ? 120 : 0);
+  const trackCount = showAuthor ? 9 : 8;
   const rowMinPx = fixedTracks + nameTrackMin + (trackCount - 1) * 12 + 32;
 
   const renameMut = useMutation({
@@ -190,6 +192,7 @@ export function ProjectList({
                 <span className="text-info">&darr;{p.behind}</span>
               )}
             </div>
+            <RemoteCell project={p} />
             {showAuthor && (
               <span
                 className="font-mono text-[11px] text-text-dim truncate min-w-0"
@@ -337,6 +340,27 @@ function RenameInput({
   );
 }
 
+/** REMOTE column: `local` badge when the repo has no git remote, a dim
+ *  check when it has one, blank when unknown (not a git repo, or git
+ *  status not read yet). */
+function RemoteCell({ project }: { project: Project }) {
+  if (isLocalOnly(project)) {
+    return (
+      <span className="flex items-center min-w-0">
+        <LocalOnlyBadge label="local" />
+      </span>
+    );
+  }
+  if (project.hasRemote) {
+    return (
+      <span className="flex items-center" title="Has a git remote">
+        <Icon name="check" size={10} stroke="var(--text-dimmer)" />
+      </span>
+    );
+  }
+  return <span />;
+}
+
 type ListHeaderContext = {
   gridTemplate: string;
   showAuthor: boolean;
@@ -359,6 +383,7 @@ function ListHeader({ context }: { context?: ListHeaderContext }) {
       <span />
       <span>name</span>
       <span>branch</span>
+      <span>remote</span>
       {context.showAuthor && <span>author</span>}
       <span className="text-right">loc</span>
       <span className="text-right">size</span>

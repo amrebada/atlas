@@ -25,6 +25,7 @@ interface GitStatusPayload {
   ahead?: number;
   behind?: number;
   branch?: string;
+  hasRemote?: boolean;
 }
 
 interface ToastPayload {

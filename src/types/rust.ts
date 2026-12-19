@@ -699,7 +699,12 @@ diskBytes: number, lastOpened: string | null, pinned: boolean, tags: Array<strin
 /**
  * Author name of the repo's current HEAD commit, or `None` for
  */
-author: string | null, };
+author: string | null, 
+/**
+ * `Some(false)` = git repo with no remote configured (local only).
+ * `None` = unknown: not a git repo, or git status not read yet.
+ */
+hasRemote: boolean | null, };
 
 /**
  * Camel-case DTO returned by `projects_refresh_metrics`.

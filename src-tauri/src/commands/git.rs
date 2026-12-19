@@ -130,9 +130,31 @@ pub async fn git_push(
     Ok(out)
 }
 
+/// Reported by push / sync when the repo has no remote to talk to.
+const NO_REMOTE_MESSAGE: &str =
+    "no remote configured - this repo is local only (add one with `git remote add origin <url>`)";
+
+/// True only when the repo opens and definitely has no remotes. Any error
+/// returns false so the git command runs and its own failure surfaces.
+/// Checked at click time rather than trusting the cached `has_remote`
+/// column, which can lag when a remote is added outside a watch root.
+fn repo_is_local_only(cwd: &Path) -> bool {
+    Repository::open(cwd)
+        .ok()
+        .and_then(|repo| crate::git::has_remote(&repo).ok())
+        .is_some_and(|has| !has)
+}
+
 /// `git push`, falling back to `git push -u origin <branch>` when the
 /// current branch has no upstream yet (fresh local branch).
 async fn push_current(cwd: &Path) -> Result<GitActionResult, String> {
+    if repo_is_local_only(cwd) {
+        return Ok(GitActionResult {
+            ok: false,
+            stdout: String::new(),
+            stderr: NO_REMOTE_MESSAGE.to_string(),
+        });
+    }
     // First attempt: plain `git push` (uses configured upstream).
     let first = run_git(cwd, &["push"]).await?;
     if first.ok {
@@ -212,6 +234,18 @@ pub async fn git_sync(
 const SYNC_STASH_MESSAGE: &str = "atlas: sync autostash";
 
 pub(crate) async fn sync_repo(cwd: &Path) -> Result<GitSyncResult, String> {
+    // Nothing to pull from or push to - bail before touching the working
+    // tree (no pointless stash / pop round-trip).
+    if repo_is_local_only(cwd) {
+        return Ok(finish(
+            false,
+            false,
+            false,
+            NO_REMOTE_MESSAGE.to_string(),
+            Vec::new(),
+        ));
+    }
+
     let mut steps: Vec<GitSyncStep> = Vec::new();
 
     // ---- 1. dirty check -------------------------------------------------
@@ -860,6 +894,37 @@ mod tests {
         assert!(!res.stashed);
         assert!(!res.steps.iter().any(|s| s.name == "stash"));
         assert!(res.steps.iter().any(|s| s.name == "push" && s.ok));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn push_on_local_only_repo_reports_no_remote() -> anyhow::Result<()> {
+        let tmp = TmpDir::new("push-local-only")?;
+        let repo = init_repo(&tmp.0)?;
+        fs::write(tmp.0.join("a.txt"), "a\n")?;
+        commit_all(&repo, "init")?;
+
+        let res = push_current(&tmp.0).await.map_err(|e| anyhow::anyhow!(e))?;
+        assert!(!res.ok);
+        assert_eq!(res.stderr, NO_REMOTE_MESSAGE);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn sync_on_local_only_repo_leaves_tree_untouched() -> anyhow::Result<()> {
+        let tmp = TmpDir::new("sync-local-only")?;
+        let repo = init_repo(&tmp.0)?;
+        fs::write(tmp.0.join("a.txt"), "a\n")?;
+        commit_all(&repo, "init")?;
+        // Dirty tree: a remote-backed sync would stash this.
+        fs::write(tmp.0.join("a.txt"), "edited\n")?;
+
+        let res = sync_repo(&tmp.0).await.map_err(|e| anyhow::anyhow!(e))?;
+        assert!(!res.ok);
+        assert!(!res.stashed);
+        assert!(res.steps.is_empty(), "no git steps should run: {res:?}");
+        assert_eq!(res.summary, NO_REMOTE_MESSAGE);
+        assert_eq!(fs::read_to_string(tmp.0.join("a.txt"))?, "edited\n");
         Ok(())
     }
 }

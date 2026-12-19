@@ -19,6 +19,7 @@ import {
 import { useUiStore } from "../../state/store";
 import { useTerminalStore, makePane } from "../../features/terminal/layout";
 import { useGitSync } from "../git-sync/useGitSync";
+import { isLocalOnly } from "../git-sync/LocalOnlyBadge";
 import { useChangeProjectFolder } from "../project-folder/useChangeProjectFolder";
 import type { BranchInfo } from "../../ipc";
 import type { Collection, Project } from "../../types";
@@ -184,8 +185,11 @@ export function ContextMenu({ projects }: { projects: Project[] }) {
     {
       id: "sync",
       icon: "sync",
-      label:
-        project.dirty > 0 ? "Sync (stash · pull --rebase · push)" : "Sync (pull --rebase · push)",
+      label: isLocalOnly(project)
+        ? "Sync (no remote · local only)"
+        : project.dirty > 0
+          ? "Sync (stash · pull --rebase · push)"
+          : "Sync (pull --rebase · push)",
     },
     { id: "set-path", icon: "folder", label: "Change folder…" },
     {
