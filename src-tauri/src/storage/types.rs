@@ -185,6 +185,9 @@ pub struct Project {
     /// Author name of the repo's current HEAD commit, or `None` for
     #[serde(skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// `Some(false)` = git repo with no remote configured (local only).
+    /// `None` = unknown: not a git repo, or git status not read yet.
+    pub has_remote: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

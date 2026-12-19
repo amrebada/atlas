@@ -6,6 +6,7 @@ import { useUiStore } from "../state/store";
 import { archiveProject, renameProject } from "../ipc";
 import type { Project } from "../types";
 import type { SortKey } from "../state/store";
+import { LocalOnlyBadge, isLocalOnly } from "../features/git-sync/LocalOnlyBadge";
 
 interface ProjectListProps {
   projects: Project[];
@@ -180,6 +181,7 @@ export function ProjectList({
             <div className="flex items-center gap-[6px] text-text-dim font-mono text-[11px] min-w-0">
               <Icon name="branch" size={10} />
               <span className="truncate">{p.branch}</span>
+              {isLocalOnly(p) && <LocalOnlyBadge label="local" />}
               {p.dirty > 0 && (
                 <span className="text-warn">&#9679;{p.dirty}</span>
               )}

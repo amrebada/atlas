@@ -6,6 +6,11 @@ import { listTags, setProjectTags } from "../../../ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useGitSync } from "../../../features/git-sync/useGitSync";
 import { useChangeProjectFolder } from "../../../features/project-folder/useChangeProjectFolder";
+import {
+  LOCAL_ONLY_HINT,
+  LocalOnlyBadge,
+  isLocalOnly,
+} from "../../../features/git-sync/LocalOnlyBadge";
 import type { Project } from "../../../types";
 
 // Atlas - Inspector / Overview tab.
@@ -19,6 +24,9 @@ export function Overview({ project }: OverviewProps) {
   const syncMut = useGitSync();
   const syncing = syncMut.isPending && syncMut.variables === project.id;
   const hasRemoteWork = project.ahead > 0 || project.behind > 0;
+  // Stays clickable: the cached flag can lag a `git remote add`, and the
+  // backend re-checks at click time and explains if there's still no remote.
+  const localOnly = isLocalOnly(project);
 
   return (
     <div className="p-[14px] overflow-y-auto h-full">
@@ -32,11 +40,13 @@ export function Overview({ project }: OverviewProps) {
             onClick={() => syncMut.mutate(project.id)}
             disabled={syncing}
             title={
-              project.dirty > 0
-                ? "Stash local changes, pull --rebase, push, then re-apply the stash"
-                : "pull --rebase, then push"
+              localOnly
+                ? LOCAL_ONLY_HINT
+                : project.dirty > 0
+                  ? "Stash local changes, pull --rebase, push, then re-apply the stash"
+                  : "pull --rebase, then push"
             }
-            className="inline-flex items-center gap-1 px-[7px] h-[20px] rounded-[4px] border border-line font-mono text-[10px] disabled:opacity-40 disabled:cursor-not-allowed"
+            className={`inline-flex items-center gap-1 px-[7px] h-[20px] rounded-[4px] border border-line font-mono text-[10px] disabled:opacity-40 disabled:cursor-not-allowed ${localOnly ? "opacity-50" : ""}`}
             style={{
               background: hasRemoteWork ? "var(--accent)" : "var(--surface-2)",
               color: hasRemoteWork ? "var(--accent-fg)" : "var(--text-dim)",
@@ -50,6 +60,7 @@ export function Overview({ project }: OverviewProps) {
         <div className="flex items-center gap-2 py-[6px] border-b border-line-soft text-[12px]">
           <Icon name="branch" size={11} stroke="var(--text-dim)" />
           <span className="text-text font-mono">{project.branch || "—"}</span>
+          {localOnly && <LocalOnlyBadge />}
           <span className="ml-auto flex items-center gap-2 font-mono text-[11px]">
             {project.dirty > 0 && (
               <span className="text-warn" title={`${project.dirty} uncommitted`}>

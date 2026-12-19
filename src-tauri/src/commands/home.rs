@@ -597,6 +597,7 @@ mod tests {
             archived: false,
             collection_ids: vec![],
             author: None,
+            has_remote: Some(true),
         }
     }
 

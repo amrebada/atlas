@@ -74,7 +74,7 @@ impl Db {
         let mut sql = String::from(
             "SELECT id, name, path, language, color, branch, \
                     dirty, ahead, behind, loc, size_bytes, disk_bytes, last_opened, \
-                    pinned, archived, todos_count, notes_count, time_tracked, author \
+                    pinned, archived, todos_count, notes_count, time_tracked, author, has_remote \
              FROM projects WHERE 1=1",
         );
 
@@ -122,7 +122,7 @@ impl Db {
         let row = sqlx::query(
             "SELECT id, name, path, language, color, branch, \
                     dirty, ahead, behind, loc, size_bytes, disk_bytes, last_opened, \
-                    pinned, archived, todos_count, notes_count, time_tracked, author \
+                    pinned, archived, todos_count, notes_count, time_tracked, author, has_remote \
              FROM projects WHERE id = ?",
         )
         .bind(id)
@@ -157,7 +157,7 @@ impl Db {
         let rows = sqlx::query(
             "SELECT p.id, p.name, p.path, p.language, p.color, p.branch, \
                     p.dirty, p.ahead, p.behind, p.loc, p.size_bytes, p.disk_bytes, p.last_opened, \
-                    p.pinned, p.archived, p.todos_count, p.notes_count, p.time_tracked, p.author \
+                    p.pinned, p.archived, p.todos_count, p.notes_count, p.time_tracked, p.author, p.has_remote \
              FROM projects p \
              JOIN projects_fts f ON f.rowid = p.rowid \
              WHERE projects_fts MATCH ? \
@@ -602,6 +602,11 @@ impl Db {
             collection_ids,
             // `author` is nullable - NULL on freshly-indexed rows until the
             author: row.try_get::<Option<String>, _>("author").ok().flatten(),
+            has_remote: row
+                .try_get::<Option<i64>, _>("has_remote")
+                .ok()
+                .flatten()
+                .map(|v| v != 0),
         })
     }
 
@@ -801,7 +806,8 @@ impl Db {
         let now = chrono::Utc::now().to_rfc3339();
         sqlx::query(
             "UPDATE projects \
-                SET branch = ?, dirty = ?, ahead = ?, behind = ?, author = ?, updated_at = ? \
+                SET branch = ?, dirty = ?, ahead = ?, behind = ?, author = ?, has_remote = ?, \
+                    updated_at = ? \
               WHERE id = ?",
         )
         .bind(&status.branch)
@@ -809,6 +815,7 @@ impl Db {
         .bind(status.ahead as i64)
         .bind(status.behind as i64)
         .bind(status.author.as_deref())
+        .bind(status.has_remote as i64)
         .bind(now)
         .bind(project_id)
         .execute(&self.pool)
@@ -1615,7 +1622,7 @@ impl Db {
         let rows = sqlx::query(
             "SELECT p.id, p.name, p.path, p.language, p.color, p.branch, \
                     p.dirty, p.ahead, p.behind, p.loc, p.size_bytes, p.disk_bytes, p.last_opened, \
-                    p.pinned, p.archived, p.todos_count, p.notes_count, p.time_tracked, p.author \
+                    p.pinned, p.archived, p.todos_count, p.notes_count, p.time_tracked, p.author, p.has_remote \
              FROM projects p \
              JOIN collection_members m ON m.project_id = p.id \
              WHERE m.collection_id = ? \
@@ -1934,7 +1941,7 @@ impl Db {
         let project_rows = sqlx::query(
             "SELECT p.id, p.name, p.path, p.language, p.color, p.branch, \
                     p.dirty, p.ahead, p.behind, p.loc, p.size_bytes, p.disk_bytes, p.last_opened, \
-                    p.pinned, p.archived, p.todos_count, p.notes_count, p.time_tracked, p.author, \
+                    p.pinned, p.archived, p.todos_count, p.notes_count, p.time_tracked, p.author, p.has_remote, \
                     bm25(projects_fts) AS score \
              FROM projects p \
              JOIN projects_fts f ON f.rowid = p.rowid \
@@ -2887,6 +2894,7 @@ mod tests {
             ahead: 2,
             behind: 1,
             author: Some("Ada Lovelace".into()),
+            has_remote: false,
         };
         db.apply_git_status("acorn", &status).await?;
         let p = db.get_project("acorn").await?.unwrap();
@@ -2895,6 +2903,7 @@ mod tests {
         assert_eq!(p.ahead, 2);
         assert_eq!(p.behind, 1);
         assert_eq!(p.author.as_deref(), Some("Ada Lovelace"));
+        assert_eq!(p.has_remote, Some(false), "local-only repo round-trips");
         Ok(())
     }
 

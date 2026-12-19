@@ -36,6 +36,7 @@ import {
 } from "../../../ipc";
 import { useUiStore } from "../../../state/store";
 import { useGitSync } from "../../../features/git-sync/useGitSync";
+import { LOCAL_ONLY_HINT, isLocalOnly } from "../../../features/git-sync/LocalOnlyBadge";
 import type { FileNode, Project, FileStatus } from "../../../types";
 
 // Atlas - Inspector / Files tab.
@@ -87,6 +88,8 @@ export function Files({ project }: FilesProps) {
     onError: (err) => pushToast("error", `Stash failed: ${String(err)}`),
   });
   const syncMut = useGitSync();
+  // Muted, not disabled: the backend re-checks for a remote at click time.
+  const localOnly = isLocalOnly(project);
   const pushMut = useMutation({
     mutationFn: () => gitPush(project.id),
     onSuccess: (res) => onActionSuccess("push", res),
@@ -259,12 +262,14 @@ export function Files({ project }: FilesProps) {
           onClick={() => syncMut.mutate(project.id)}
           disabled={syncMut.isPending}
           title={
-            counts.changed > 0
-              ? "Sync: stash → pull --rebase → push → stash pop"
-              : "Sync: pull --rebase → push"
+            localOnly
+              ? LOCAL_ONLY_HINT
+              : counts.changed > 0
+                ? "Sync: stash → pull --rebase → push → stash pop"
+                : "Sync: pull --rebase → push"
           }
           aria-label="Sync with remote"
-          className="inline-flex items-center justify-center w-[24px] h-[22px] rounded-[3px] border border-line text-text hover:bg-row-active disabled:opacity-40 disabled:cursor-not-allowed"
+          className={`inline-flex items-center justify-center w-[24px] h-[22px] rounded-[3px] border border-line text-text hover:bg-row-active disabled:opacity-40 disabled:cursor-not-allowed ${localOnly ? "opacity-50" : ""}`}
         >
           <Icon name="sync" size={12} />
         </button>
@@ -273,12 +278,14 @@ export function Files({ project }: FilesProps) {
           onClick={() => pushMut.mutate()}
           disabled={pushMut.isPending}
           title={
-            project.ahead > 0
-              ? `Push ${project.ahead} commit${project.ahead === 1 ? "" : "s"} to remote`
-              : "Push to remote"
+            localOnly
+              ? LOCAL_ONLY_HINT
+              : project.ahead > 0
+                ? `Push ${project.ahead} commit${project.ahead === 1 ? "" : "s"} to remote`
+                : "Push to remote"
           }
           aria-label="Push to remote"
-          className="inline-flex items-center justify-center w-[24px] h-[22px] rounded-[3px] border border-line text-text hover:bg-row-active disabled:opacity-40 disabled:cursor-not-allowed"
+          className={`inline-flex items-center justify-center w-[24px] h-[22px] rounded-[3px] border border-line text-text hover:bg-row-active disabled:opacity-40 disabled:cursor-not-allowed ${localOnly ? "opacity-50" : ""}`}
         >
           <Icon name="arrow-up" size={12} />
         </button>

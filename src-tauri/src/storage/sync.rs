@@ -330,8 +330,8 @@ mod tests {
     async fn current_version_returns_highest_applied() -> anyhow::Result<()> {
         let db = Db::open_in_memory().await?;
         let v = db.current_version().await?;
-        // Migrations present: 0001, 0002, 0004, 0005, 0006.
-        assert_eq!(v, Some(6));
+        // Migrations present: 0001, 0002, 0004, 0005, 0006, 0007.
+        assert_eq!(v, Some(7));
         Ok(())
     }
 

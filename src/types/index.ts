@@ -69,6 +69,9 @@ export interface Project {
   behind: number;
   // Last-commit author name. `null` until the git refresh populates it
   author?: string | null;
+  /** `false` = git repo with no remote (local only). `null` = unknown:
+   *  not a git repo, or git status not read yet. Mirrors `rust.ts`. */
+  hasRemote: boolean | null;
   /** Cached LOC (periodic tokei scan). */
   loc: number;
   /** Pretty-printed source size (e.g. "412 MB"). Respects .gitignore. */
